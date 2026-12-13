@@ -519,27 +519,6 @@ impl WindowsKeyTyper {
                 on_progress("typing", idx, total);
             }
 
-            // Corrected mistake before the real character. One wrong neighbour,
-            // a short pause, then Backspace, the way a person fixes a slip.
-            if let TyperStep::Char(ch) = step
-                && humanize::should_typo(&mut rng, *ch)
-            {
-                let wrong = humanize::neighbour(*ch);
-                let typo = humanize::plan_stroke(&mut rng, wrong, base_gap_ms);
-                if Self::execute_step(
-                    &TyperStep::Char(wrong),
-                    options.trim_auto_indent,
-                    typo.dwell,
-                )
-                .is_ok()
-                {
-                    thread::sleep(typo.gap);
-                    let fix = humanize::plan_stroke(&mut rng, '\u{8}', base_gap_ms);
-                    let _ = Self::send_vk(VK_BACK, false, fix.dwell);
-                    thread::sleep(fix.gap);
-                }
-            }
-
             let stroke = match step {
                 TyperStep::Char(ch) => humanize::plan_stroke(&mut rng, *ch, base_gap_ms),
                 TyperStep::Newline { .. } => {

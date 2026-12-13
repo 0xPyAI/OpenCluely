@@ -3,8 +3,8 @@
 //! A fixed delay, or uniform jitter around a fixed delay, separates synthetic
 //! typing from a person in one sample. Human keystrokes have a log-normal
 //! inter-key interval, a visible key dwell (30-110 ms), bursts that end in a
-//! pause, longer gaps after a newline, and corrected mistakes. This module
-//! produces that shape without external crates or a syscall per sample.
+//! short pause, and longer gaps after a newline. This module produces that
+//! shape without external crates or a syscall per sample.
 
 use std::time::Duration;
 
@@ -95,45 +95,12 @@ pub fn plan_stroke(rng: &mut Rng, ch: char, base_gap_ms: u64) -> Stroke {
     }
 }
 
-/// Pause after Enter. The hand returns to the home row and the eye reads the
-/// next line before typing starts again.
+/// Short pause after Enter. A multi-second read-ahead pause looks broken in
+/// everyday use, so the pause stays below half a second.
 pub fn plan_newline_pause(rng: &mut Rng, base_gap_ms: u64) -> Duration {
     let base = base_gap_ms.max(8);
-    let mut pause = rng.range(base.saturating_mul(2), base.saturating_mul(6) + 250);
-    if rng.unit() < 0.16 {
-        pause = pause.saturating_add(rng.range(1_200, 2_600));
-    }
-    Duration::from_millis(pause.clamp(120, 4_000))
-}
-
-/// True when the character should be mistyped and corrected. Only letters and
-/// digits are candidates, so the correction always has a plausible neighbour.
-pub fn should_typo(rng: &mut Rng, ch: char) -> bool {
-    ch.is_ascii_alphanumeric() && rng.unit() < 0.008
-}
-
-/// A plausible wrong neighbour on a US QWERTY layout.
-pub fn neighbour(ch: char) -> char {
-    const ROWS: [&str; 3] = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
-    let lower = ch.to_ascii_lowercase();
-    for row in ROWS {
-        if let Some(pos) = row.find(lower) {
-            let next = if pos + 1 < row.len() {
-                pos + 1
-            } else {
-                pos.saturating_sub(1)
-            };
-            let mut out = row.as_bytes()[next] as char;
-            if ch.is_ascii_uppercase() {
-                out = out.to_ascii_uppercase();
-            }
-            return out;
-        }
-    }
-    if let Some(digit) = ch.to_digit(10) {
-        return char::from_digit((digit + 1) % 10, 10).unwrap_or(ch);
-    }
-    ch
+    let pause = rng.range(base.saturating_mul(2), base.saturating_mul(4) + 120);
+    Duration::from_millis(pause.clamp(120, 480))
 }
 
 #[cfg(test)]
@@ -176,24 +143,11 @@ mod tests {
     }
 
     #[test]
-    fn newline_pause_respects_bounds_and_occasionally_reads_ahead() {
+    fn newline_pause_stays_short() {
         let mut rng = Rng::seeded(3);
-        let mut long_pauses = 0;
         for _ in 0..2_000 {
             let pause = plan_newline_pause(&mut rng, 100).as_millis();
-            assert!((120..=4_000).contains(&pause), "pause {pause}");
-            if pause > 1_400 {
-                long_pauses += 1;
-            }
+            assert!((120..=480).contains(&pause), "pause {pause}");
         }
-        assert!(long_pauses > 0, "read-ahead pauses must occur");
-    }
-
-    #[test]
-    fn neighbours_are_adjacent_keys() {
-        assert_eq!(neighbour('a'), 's');
-        assert_eq!(neighbour('Q'), 'W');
-        assert_eq!(neighbour('m'), 'n');
-        assert_eq!(neighbour('7'), '8');
     }
 }

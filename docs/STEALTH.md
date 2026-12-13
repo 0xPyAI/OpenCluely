@@ -55,9 +55,8 @@ which controls belong to the build and the operator instead of the code.
 - `humanize.rs` gives each key a log-normal hold time (30-135 ms) and a
   log-normal inter-key gap, slower for symbols and capitals.
 - Typing runs in bursts of 9-22 characters with a rest between bursts.
-- Enter gets a 120-4000 ms pause, sometimes with a longer read-ahead pause.
-- About 0.8% of alphanumeric characters are mistyped with a QWERTY neighbour
-  and corrected with Backspace.
+- Enter gets a short 120-480 ms pause. There is no multi-second read-ahead
+  pause and no random typo injection, so everyday typing stays predictable.
 - Keys go down and up in separate `SendInput` calls, so the dwell is real.
 
 These changes do not remove `LLKHF_INJECTED`. Only a hardware HID path or a
@@ -65,30 +64,22 @@ kernel-level injector does that.
 
 ### Capture exclusion
 
-- Every window is created hidden (`visible: false`) and shown only after
-  `SetWindowDisplayAffinity` succeeds, so no first frame leaks into a capture.
 - `WM_DWMCOMPOSITIONCHANGED`, `WM_DISPLAYCHANGE`, and `WM_SETTINGCHANGE`
-  re-apply affinity immediately.
-- `WindowCoordinator::spawn_affinity_watch` re-applies affinity every two
-  seconds, covering driver resets that send no window message.
-
-### Window identity
-
-- All five windows register the class `Chrome_WidgetWin_0`, which is also the
-  class of the WebView2 child inside every window. A blocklist on Tauri's
-  default `Window Class` no longer matches.
+  re-apply affinity immediately. There is no background polling loop.
+- Windows keep their default Tauri class names and their configured starting
+  visibility. Only the HUD class is spoofed to a hook caller, not registered.
 
 ### Clipboard
 
-The Administrator/UIPI fallback no longer writes the full snippet to the
-clipboard. Clipboard readers are common in exam tooling, and a paste leaves no
-typing trail. The fallback now returns an actionable error.
+The Administrator/UIPI fallback keeps the previous behaviour: it writes the
+snippet to the clipboard and tells the user to press Ctrl+V, or to run the app
+as Administrator. This keeps copy-assist working when UIPI blocks `SendInput`.
 
 ### Release binary
 
-`strip = "symbols"`, `panic = "abort"`, `lto = "thin"`, and
-`codegen-units = 1` remove symbol names and panic strings that a memory or
-`strings` scan can match.
+`strip = "symbols"`, `lto = "thin"`, and `codegen-units = 1` remove symbol
+names that a memory or `strings` scan can match. Panic handling stays the Rust
+default.
 
 ## Controls that belong to the build and the operator
 

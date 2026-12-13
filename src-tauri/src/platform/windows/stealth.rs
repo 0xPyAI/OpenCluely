@@ -365,19 +365,6 @@ pub fn hide_window_instant(window: &WebviewWindow) -> Result<(), String> {
     })
 }
 
-/// Re-applies capture exclusion to a live overlay. Cheap enough for a short
-/// timer; covers driver resets that do not send a window message.
-pub fn reassert_affinity(window: &WebviewWindow) -> Result<(), String> {
-    if !AFFINITY_LOCK.load(Ordering::Acquire) {
-        return Ok(());
-    }
-    run_on_owning_thread(window, |win| {
-        let hwnd = to_win32_hwnd(win)?;
-        unsafe { SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) }
-            .map_err(|e| format!("display affinity re-assert failed: {e}"))
-    })
-}
-
 pub fn show_window_focused_synced(
     window: &WebviewWindow,
     config: &StealthConfig,
